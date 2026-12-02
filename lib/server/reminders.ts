@@ -91,7 +91,7 @@ async function remind(row: ReminderRow, now: Date): Promise<boolean> {
 }
 
 /** The wall-clock date and hour in `timeZone`, or null if the zone is unknown. */
-function localTime(timeZone: string, now: Date): { date: string; hour: number } | null {
+export function localTime(timeZone: string, now: Date): { date: string; hour: number } | null {
   try {
     const parts = new Intl.DateTimeFormat("en-US", {
       timeZone,

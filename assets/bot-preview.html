@@ -1,0 +1,120 @@
+<!doctype html>
+<!--
+  Source for the 640x360 BotFather Mini App preview image.
+  Regenerate the PNG with headless Edge/Chrome. Headless browser chrome makes
+  the viewport shorter than --window-size, so render taller and crop the top
+  640x360 (e.g. with System.Drawing in PowerShell):
+    msedge --headless --disable-gpu --hide-scrollbars --force-device-scale-factor=1
+           --window-size=640,600 --screenshot=preview-tall.png assets/bot-preview.html
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>Money Tracker preview</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { width: 640px; height: 360px; overflow: hidden; }
+  body {
+    font-family: "Segoe UI", "Khmer UI", system-ui, sans-serif;
+    color: #fff;
+    background:
+      radial-gradient(circle at 85% 15%, rgba(255,255,255,.18), transparent 45%),
+      radial-gradient(circle at 10% 110%, rgba(0,0,0,.25), transparent 55%),
+      linear-gradient(135deg, #2aa3ef 0%, #2481cc 50%, #1b5fa3 100%);
+    position: relative;
+  }
+  .left { position: absolute; left: 40px; top: 50px; width: 290px; }
+  .logo {
+    width: 56px; height: 56px; border-radius: 16px; background: #fff;
+    display: grid; place-items: center; font-size: 32px;
+    box-shadow: 0 8px 20px rgba(0,0,0,.18);
+  }
+  h1 { font-size: 38px; font-weight: 800; letter-spacing: -0.5px; margin-top: 18px; line-height: 1.05; }
+  .tag { font-size: 16px; line-height: 1.4; margin-top: 10px; opacity: .92; }
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 22px; }
+  .chip {
+    font-size: 12.5px; font-weight: 600; padding: 6px 11px; border-radius: 999px;
+    background: rgba(255,255,255,.18); border: 1px solid rgba(255,255,255,.28);
+  }
+
+  .phone {
+    position: absolute; right: 38px; top: 26px; width: 236px; height: 360px;
+    background: #f1f2f4; border-radius: 30px 30px 0 0; padding: 14px 12px 0;
+    color: #0f1419; transform: rotate(-3deg); transform-origin: bottom center;
+    box-shadow: 0 20px 50px rgba(0,0,0,.30), 0 0 0 6px rgba(255,255,255,.25);
+  }
+  .bar-top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 9px; }
+  .bar-top b { font-size: 15px; }
+  .toggle { display: flex; background: #fff; border-radius: 999px; padding: 2px; font-size: 9px; font-weight: 700; }
+  .toggle span { padding: 3px 7px; border-radius: 999px; color: #8a9099; }
+  .toggle .on { background: #2481cc; color: #fff; }
+  .card { background: #fff; border-radius: 14px; padding: 10px 11px; margin-bottom: 8px; }
+  .hint { font-size: 9.5px; color: #8a9099; }
+  .big { font-size: 26px; font-weight: 800; letter-spacing: -0.5px; margin-top: 1px; font-variant-numeric: tabular-nums; }
+  .tiles { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 6px; margin-bottom: 8px; }
+  .tile { background: #fff; border-radius: 11px; padding: 7px 8px; }
+  .tile .v { font-size: 11.5px; font-weight: 700; margin-top: 2px; font-variant-numeric: tabular-nums; }
+  .dot { display: inline-block; width: 6px; height: 6px; border-radius: 50%; margin-right: 3px; vertical-align: 1px; }
+  .row { display: flex; justify-content: space-between; font-size: 10.5px; margin-bottom: 3px; }
+  .row .pct { color: #8a9099; margin-left: 4px; }
+  .track { height: 6px; margin-bottom: 8px; }
+  .fill { height: 100%; background: #2481cc; border-radius: 0 3px 3px 0; }
+  .goal { display: flex; align-items: center; gap: 8px; }
+  .goal .ic { width: 28px; height: 28px; border-radius: 9px; background: #f1f2f4; display: grid; place-items: center; font-size: 15px; }
+  .meter { height: 6px; border-radius: 999px; background: rgba(36,129,204,.15); margin-top: 7px; overflow: hidden; }
+  .meter div { height: 100%; width: 62%; background: #2481cc; border-radius: 999px; }
+</style>
+</head>
+<body>
+  <div class="left">
+    <div class="logo">💰</div>
+    <h1>Money Tracker</h1>
+    <p class="tag">Track daily expenses, income and savings goals, right inside Telegram.</p>
+    <div class="chips">
+      <span class="chip">USD ⇄ KHR</span>
+      <span class="chip">Savings goals</span>
+      <span class="chip">Monthly insights</span>
+    </div>
+  </div>
+
+  <div class="phone">
+    <div class="bar-top">
+      <b>Overview</b>
+      <div class="toggle"><span class="on">USD</span><span>KHR</span></div>
+    </div>
+
+    <div class="card">
+      <div class="hint">Available balance</div>
+      <div class="big">$1,248.50</div>
+      <div class="hint">$420.00 set aside in savings</div>
+    </div>
+
+    <div class="tiles">
+      <div class="tile"><div class="hint"><span class="dot" style="background:#1f9d55"></span>Income</div><div class="v">$1,850</div></div>
+      <div class="tile"><div class="hint"><span class="dot" style="background:#d93a3a"></span>Spent</div><div class="v">$601.50</div></div>
+      <div class="tile"><div class="hint">Net</div><div class="v">+$1,248</div></div>
+    </div>
+
+    <div class="card">
+      <div class="row"><span>🍜 Food</span><span><b>$214.00</b><span class="pct">36%</span></span></div>
+      <div class="track"><div class="fill" style="width:100%"></div></div>
+      <div class="row"><span>🛵 Transport</span><span><b>$126.50</b><span class="pct">21%</span></span></div>
+      <div class="track"><div class="fill" style="width:59%"></div></div>
+      <div class="row"><span>☕ Coffee</span><span><b>$88.00</b><span class="pct">15%</span></span></div>
+      <div class="track" style="margin-bottom:2px"><div class="fill" style="width:41%"></div></div>
+    </div>
+
+    <div class="card">
+      <div class="goal">
+        <div class="ic">🏠</div>
+        <div style="flex:1">
+          <div style="font-size:11px;font-weight:700">New house</div>
+          <div class="hint">$420.00 of $680.00</div>
+        </div>
+        <b style="font-size:12px">62%</b>
+      </div>
+      <div class="meter"><div></div></div>
+    </div>
+  </div>
+</body>
+</html>

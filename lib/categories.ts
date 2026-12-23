@@ -7,6 +7,7 @@ export const CATEGORIES: Record<TxType, Category[]> = {
     { id: "food", label: "Food", emoji: "🍜" },
     { id: "coffee", label: "Coffee", emoji: "☕" },
     { id: "transport", label: "Transport", emoji: "🛵" },
+    { id: "fuel", label: "Fuel", emoji: "⛽" },
     { id: "shopping", label: "Shopping", emoji: "🛍️" },
     { id: "bills", label: "Bills", emoji: "🧾" },
     { id: "health", label: "Health", emoji: "💊" },

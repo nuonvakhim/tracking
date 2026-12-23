@@ -24,7 +24,8 @@ const KEYWORDS: Record<TxType, Record<string, string[]>> = {
   expense: {
     food: ["breakfast", "lunch", "dinner", "snack", "snacks", "rice", "noodle", "noodles", "restaurant", "grocery", "groceries"],
     coffee: ["cafe", "café", "latte", "tea"],
-    transport: ["taxi", "grab", "passapp", "tuktuk", "tuk-tuk", "bus", "gas", "gasoline", "petrol", "fuel", "parking"],
+    transport: ["taxi","tada", "grab", "passapp", "tuktuk", "tuk-tuk", "bus", "parking"],
+    fuel: ["refill", "gas", "gasoline", "petrol", "diesel", "សាំង", "ចាក់សាំង"],
     shopping: ["clothes", "shirt", "shoes"],
     bills: ["bill", "rent", "electricity", "internet", "wifi"],
     health: ["medicine", "doctor", "pharmacy", "hospital", "dentist", "gym"],

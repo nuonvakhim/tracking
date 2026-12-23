@@ -7,7 +7,7 @@ export type Profile = {
   first_name: string | null;
   /** Display currency; every amount is converted to it. */
   currency: Currency;
-  /** Daily Telegram message when no expense has been logged by the evening. */
+  /** Evening Telegram message listing recent days with no expenses. */
   reminders: boolean;
   budget: Budget | null;
 };

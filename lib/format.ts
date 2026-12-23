@@ -48,6 +48,20 @@ export function monthLabel(monthKey: string): string {
   return new Date(y, m - 1, 1).toLocaleDateString("en-US", { month: "long", year: "numeric" });
 }
 
+/** The date `delta` days after `isoDate` (before it if negative). */
+export function shiftDay(isoDate: string, delta: number): string {
+  const d = new Date(`${isoDate}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + delta);
+  return d.toISOString().slice(0, 10);
+}
+
+/** "Mon 21 Dec", for bot messages: day before month, as dates are typed to the bot. */
+export function shortDay(isoDate: string): string {
+  return new Date(`${isoDate}T00:00:00Z`)
+    .toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" })
+    .replace(",", "");
+}
+
 export function dayLabel(isoDate: string): string {
   if (isoDate === today()) return "Today";
   const yesterday = new Date();

@@ -3,12 +3,14 @@ import { convert, formatMoney, monthKeyOf, monthLabel, monthRange } from "@/lib/
 import type { Currency, Transaction } from "@/lib/types";
 import { db } from "./db";
 import { getRate } from "./rates";
+import { userTime } from "./reminders";
 import { sendMessage } from "./telegram";
 
 const LEVELS = [100, 80] as const;
 const HOUR_MS = 60 * 60 * 1000;
 
 type BudgetRow = {
+  timezone: string | null;
   budget_amount: number | string | null;
   budget_currency: Currency;
   budget_excluded: string[];
@@ -30,7 +32,7 @@ export async function checkBudgetAlert(telegramId: number, tx: Transaction): Pro
   const { data: profile, error } = await db()
     .from("profiles")
     .select(
-      "budget_amount, budget_currency, budget_excluded, budget_alerts, budget_alert_month, budget_alert_level",
+      "timezone, budget_amount, budget_currency, budget_excluded, budget_alerts, budget_alert_month, budget_alert_level",
     )
     .eq("telegram_id", telegramId)
     .single<BudgetRow>();
@@ -61,8 +63,11 @@ export async function checkBudgetAlert(telegramId: number, tx: Transaction): Pro
       occurred_on: r.occurred_on as string,
     }));
 
-  // The server doesn't know the user's timezone; the new expense's date is the best guess for "today".
-  const status = budgetStatus(budget, expenses, tx.occurred_on);
+  // The expense may be for an earlier day, so it can't stand in for today
+  // unless their timezone puts them in another month.
+  const now = userTime(profile.timezone, new Date()).date;
+  const today = monthKeyOf(now) === month ? now : tx.occurred_on;
+  const status = budgetStatus(budget, expenses, today);
   const spent = budget - status.leftMonth;
   const level = LEVELS.find((l) => spent >= (budget * l) / 100);
   if (!level) return;

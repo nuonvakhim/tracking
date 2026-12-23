@@ -1,4 +1,5 @@
 import { categoryIds } from "./categories";
+import { shiftDay } from "./format";
 import type { Currency, TxType } from "./types";
 
 export type QuickEntry = {
@@ -9,11 +10,21 @@ export type QuickEntry = {
   /** null when no word matches a category. */
   category: string | null;
   note: string | null;
+  /** YYYY-MM-DD; today when the message doesn't say. */
+  occurred_on: string;
 };
 
-export type QuickEntryError = "no-amount" | "many-amounts" | "bad-amount" | "long-note";
+export type QuickEntryError = "no-amount" | "many-amounts" | "bad-amount" | "long-note" | "bad-date";
 
 const MAX_NOTE = 200;
+
+/** A date without a year must be this recent; anything older needs the year. */
+const MAX_DAYS_WITHOUT_YEAR = 31;
+
+/** 21/12, 21/12/26 or 21/12/2026 (day first). A leading dash is just punctuation. */
+const DATE_RE = /^[-−]?(\d{1,2})\/(\d{1,2})(?:\/(\d{4}|\d{2}))?[,.]?$/;
+const ISO_DATE_RE = /^[-−]?(\d{4})-(\d{2})-(\d{2})[,.]?$/;
+const YESTERDAY_WORDS = ["yesterday", "ម្សិលមិញ"];
 
 /** One whole word: optional sign, optional $, number, optional "k", optional currency. */
 const AMOUNT_RE =
@@ -47,14 +58,25 @@ const INCOME_WORDS = new Set(["salary", "wage", "wages", "payday", "bonus", "fre
  * Expense unless it starts the amount with "+" or uses an income word. With
  * several numbers, the one marked with a currency or sign is the amount; if
  * that doesn't settle it, returns an error rather than guessing.
+ *
+ * "yesterday", "21/12" or "21/12/2026" saves to that day instead of `today`
+ * (the user's local date, YYYY-MM-DD).
  */
-export function parseQuickEntry(message: string): QuickEntry | { error: QuickEntryError } {
-  const words = message
+export function parseQuickEntry(
+  message: string,
+  today: string,
+): QuickEntry | { error: QuickEntryError } {
+  const allWords = message
     // Join amounts written apart from their sign or currency: "5000 riel", "$ 5", "+ 500".
     .replace(/(\dk?)\s+(?=(?:\$|usd|dollars?|៛|r|khr|riels?)(?:\s|$))/gi, "$1")
     .replace(/(^|\s)([+\-−]?[$៛]|[+\-−])\s+(?=[$៛]?\d)/g, "$1$2")
     .split(/\s+/)
     .filter(Boolean);
+
+  const dates = allWords.map((word) => parseDay(word, today));
+  const found = dates.filter((d) => d !== null);
+  if (found.length > 1 || found.includes("invalid")) return { error: "bad-date" };
+  const words = allWords.filter((_, i) => dates[i] === null);
 
   const amounts = words.flatMap((word, index) => {
     const match = AMOUNT_RE.exec(word);
@@ -76,7 +98,7 @@ export function parseQuickEntry(message: string): QuickEntry | { error: QuickEnt
   const note = rest.join(" ");
   if (note.length > MAX_NOTE) return { error: "long-note" };
 
-  const plain = rest.map((w) => w.toLowerCase().replace(/^[^\p{L}]+|[^\p{L}\p{M}]+$/gu, ""));
+  const plain = rest.map(plainWord);
   const isIncome = sign === "+" || (!sign && plain.some((w) => INCOME_WORDS.has(w)));
   const type: TxType = isIncome ? "income" : "expense";
   const category = matchCategory(type, plain);
@@ -88,7 +110,42 @@ export function parseQuickEntry(message: string): QuickEntry | { error: QuickEnt
     category,
     // "5 coffee" needs no note repeating its category.
     note: note && note.toLowerCase() !== category ? note : null,
+    occurred_on: found[0] ?? today,
   };
+}
+
+/** Lower case, without punctuation or digits around it. */
+const plainWord = (word: string) =>
+  word.toLowerCase().replace(/^[^\p{L}]+|[^\p{L}\p{M}]+$/gu, "");
+
+/** The date a word names, null if it isn't a date, or "invalid" if it can't be used. */
+function parseDay(word: string, today: string): string | "invalid" | null {
+  const plain = plainWord(word);
+  if (plain === "today") return today;
+  if (YESTERDAY_WORDS.includes(plain)) return shiftDay(today, -1);
+
+  const iso = ISO_DATE_RE.exec(word);
+  const match = DATE_RE.exec(word);
+  if (!iso && !match) return null;
+  const [year, month, day] = iso ? iso.slice(1) : [match![3], match![2], match![1]];
+
+  if (year) {
+    const date = toDate(year.length === 2 ? `20${year}` : year, month, day);
+    return date && date <= today ? date : "invalid";
+  }
+  // The latest such date up to today: in January, 28/12 means last year.
+  const thisYear = Number(today.slice(0, 4));
+  const date = [thisYear, thisYear - 1]
+    .map((y) => toDate(String(y), month, day))
+    .find((d) => d !== null && d <= today);
+  return date && date >= shiftDay(today, -MAX_DAYS_WITHOUT_YEAR) ? date : "invalid";
+}
+
+/** YYYY-MM-DD, or null for a day that doesn't exist, such as 31/02. */
+function toDate(year: string, month: string, day: string): string | null {
+  const iso = `${year}-${month.padStart(2, "0")}-${day.padStart(2, "0")}`;
+  const parsed = new Date(`${iso}T00:00:00Z`);
+  return !Number.isNaN(parsed.getTime()) && parsed.toISOString().startsWith(iso) ? iso : null;
 }
 
 /** The category of the first word that names one. */

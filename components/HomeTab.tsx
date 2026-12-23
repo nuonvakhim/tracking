@@ -139,7 +139,7 @@ export function HomeTab({
         <span>
           <span className="block text-[15px]">Daily reminder</span>
           <span className="block text-[12px] text-hint">
-            Message me on Telegram in the evening if I haven&apos;t added an expense today
+            Message me on Telegram in the evening about days with no expenses
           </span>
         </span>
         <span

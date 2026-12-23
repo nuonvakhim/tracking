@@ -19,7 +19,12 @@ await call("setWebhook", {
   secret_token: secret,
   allowed_updates: ["message", "callback_query"],
 });
-await call("setMyCommands", { commands: [{ command: "help", description: "How to add an entry" }] });
+await call("setMyCommands", {
+  commands: [
+    { command: "app", description: "Open the app" },
+    { command: "help", description: "How to add an entry" },
+  ],
+});
 console.log(`Done. Telegram now sends bot messages to ${url}`);
 
 async function call(method, payload) {

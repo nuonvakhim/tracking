@@ -20,9 +20,19 @@ export async function POST(request: Request) {
   // Always answer 200 from here on: Telegram redelivers failed updates, and one
   // that can't be handled would hold up the user's later messages.
   try {
-    await handleUpdate((await request.json()) as TelegramUpdate);
+    await handleUpdate((await request.json()) as TelegramUpdate, appUrl(request));
   } catch (err) {
     console.error("Telegram update failed:", err);
   }
   return Response.json({ ok: true });
+}
+
+/**
+ * The app's public address: the host Telegram was told to post to. request.url
+ * can't be used because behind a dev tunnel it is localhost, and Telegram only
+ * opens Mini Apps over HTTPS.
+ */
+function appUrl(request: Request): string {
+  const host = request.headers.get("x-forwarded-host") ?? request.headers.get("host");
+  return `https://${host}/`;
 }

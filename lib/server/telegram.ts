@@ -11,8 +11,11 @@ export type TelegramUser = {
 const MAX_AGE_SECONDS = 24 * 60 * 60;
 const SEND_TIMEOUT_MS = 5_000;
 
-/** Rows of buttons shown under a message. */
-export type InlineKeyboard = { text: string; callback_data: string }[][];
+/** Rows of buttons shown under a message; each sends data back or opens a Mini App. */
+export type InlineKeyboard = (
+  | { text: string; callback_data: string }
+  | { text: string; web_app: { url: string } }
+)[][];
 
 /**
  * Sends a bot message to a user's private chat. One attempt, no retries. Fails

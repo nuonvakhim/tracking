@@ -52,6 +52,8 @@ const HELP = [
   "• Start the amount with + for income.",
   "• Add $ or r (៛) to choose the currency. Otherwise I use the one selected in the app.",
   "• 20k means 20,000.",
+  "",
+  "Send /app to open the app.",
 ].join("\n");
 
 const PARSE_ERRORS: Record<QuickEntryError, string> = {
@@ -62,11 +64,14 @@ const PARSE_ERRORS: Record<QuickEntryError, string> = {
   "long-note": "That note is too long, so I didn't save it. Please keep it under 200 characters.",
 };
 
-/** Handles one webhook update. Only private chats are supported; the rest is ignored. */
-export async function handleUpdate(update: TelegramUpdate): Promise<void> {
+/**
+ * Handles one webhook update. Only private chats are supported; the rest is
+ * ignored. `appUrl` is the Mini App's HTTPS address.
+ */
+export async function handleUpdate(update: TelegramUpdate, appUrl: string): Promise<void> {
   const { message, callback_query: query } = update;
   if (message?.from && message.chat.type === "private") {
-    await handleMessage(message, message.from);
+    await handleMessage(message, message.from, appUrl);
   } else if (query?.message?.chat.type === "private") {
     try {
       await handleButton(query, query.message);
@@ -77,10 +82,14 @@ export async function handleUpdate(update: TelegramUpdate): Promise<void> {
   }
 }
 
-async function handleMessage(message: Message, user: TelegramUser): Promise<void> {
+async function handleMessage(message: Message, user: TelegramUser, appUrl: string): Promise<void> {
   const text = message.text?.trim();
   if (!text || text.startsWith("/")) {
-    await sendMessage(message.chat.id, HELP);
+    // Commands can carry the bot's name ("/app@my_bot") or arguments.
+    const isApp = text?.split(/[\s@]/)[0].toLowerCase() === "/app";
+    await sendMessage(message.chat.id, isApp ? "Tap the button to open your tracker." : HELP, [
+      [{ text: "📱 Open app", web_app: { url: appUrl } }],
+    ]);
     return;
   }
 

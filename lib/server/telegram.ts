@@ -11,22 +11,53 @@ export type TelegramUser = {
 const MAX_AGE_SECONDS = 24 * 60 * 60;
 const SEND_TIMEOUT_MS = 5_000;
 
+/** Rows of buttons shown under a message. */
+export type InlineKeyboard = { text: string; callback_data: string }[][];
+
 /**
  * Sends a bot message to a user's private chat. One attempt, no retries. Fails
  * if the user has never started the bot or has blocked it.
  */
-export async function sendMessage(chatId: number, text: string): Promise<void> {
+export function sendMessage(chatId: number, text: string, buttons?: InlineKeyboard): Promise<void> {
+  return callBot("sendMessage", { chat_id: chatId, text, ...replyMarkup(buttons) });
+}
+
+/** Replaces a bot message's text and buttons; leaving out `buttons` removes them. */
+export function editMessage(
+  chatId: number,
+  messageId: number,
+  text: string,
+  buttons?: InlineKeyboard,
+): Promise<void> {
+  return callBot("editMessageText", {
+    chat_id: chatId,
+    message_id: messageId,
+    text,
+    ...replyMarkup(buttons),
+  });
+}
+
+/** Acknowledges a button tap so Telegram stops showing it as loading. */
+export function answerCallbackQuery(id: string): Promise<void> {
+  return callBot("answerCallbackQuery", { callback_query_id: id });
+}
+
+const replyMarkup = (buttons?: InlineKeyboard) =>
+  buttons && { reply_markup: { inline_keyboard: buttons } };
+
+/** One Bot API request with a timeout and no retries. */
+async function callBot(method: string, payload: Record<string, unknown>): Promise<void> {
   const botToken = process.env.TELEGRAM_BOT_TOKEN;
   if (!botToken) throw new Error("TELEGRAM_BOT_TOKEN must be set");
 
-  const res = await fetch(`https://api.telegram.org/bot${botToken}/sendMessage`, {
+  const res = await fetch(`https://api.telegram.org/bot${botToken}/${method}`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ chat_id: chatId, text }),
+    body: JSON.stringify(payload),
     signal: AbortSignal.timeout(SEND_TIMEOUT_MS),
   });
   // Don't include the URL in errors: it contains the bot token.
-  if (!res.ok) throw new Error(`Telegram sendMessage failed (${res.status})`);
+  if (!res.ok) throw new Error(`Telegram ${method} failed (${res.status})`);
 }
 
 /**

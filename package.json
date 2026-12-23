@@ -6,7 +6,8 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint"
+    "lint": "eslint",
+    "bot:webhook": "node --env-file-if-exists=.env --env-file-if-exists=.env.local scripts/set-webhook.mjs"
   },
   "dependencies": {
     "@supabase/ssr": "^0.12.7",

@@ -3,10 +3,10 @@ import { categoryIds } from "@/lib/categories";
 import { HttpError, withUser } from "@/lib/server/auth";
 import { checkBudgetAlert } from "@/lib/server/budgetAlerts";
 import { db } from "@/lib/server/db";
+import { toTransaction, TRANSACTION_COLUMNS } from "@/lib/server/transactions";
 import { amount, date, oneOf, readJson, text } from "@/lib/server/validate";
-import { CURRENCIES, type Transaction, type TxType } from "@/lib/types";
+import { CURRENCIES, type TxType } from "@/lib/types";
 
-const COLUMNS = "id, type, amount, currency, category, note, occurred_on, created_at";
 const TYPES: readonly TxType[] = ["income", "expense"];
 
 // GET /api/transactions?from=YYYY-MM-DD&to=YYYY-MM-DD  (inclusive range)
@@ -18,7 +18,7 @@ export const GET = withUser(async (request, user) => {
 
   const { data, error } = await db()
     .from("transactions")
-    .select(COLUMNS)
+    .select(TRANSACTION_COLUMNS)
     .eq("telegram_id", user.id)
     .gte("occurred_on", from)
     .lte("occurred_on", to)
@@ -27,7 +27,7 @@ export const GET = withUser(async (request, user) => {
     .limit(1000);
   if (error) throw error;
 
-  return Response.json({ transactions: (data ?? []).map(normalize) });
+  return Response.json({ transactions: (data ?? []).map(toTransaction) });
 });
 
 export const POST = withUser(async (request, user) => {
@@ -45,18 +45,14 @@ export const POST = withUser(async (request, user) => {
       note: text(body.note, { max: 200 }),
       occurred_on: date(body.occurred_on),
     })
-    .select(COLUMNS)
+    .select(TRANSACTION_COLUMNS)
     .single();
   if (error) throw error;
 
-  const transaction = normalize(data);
+  const transaction = toTransaction(data);
   // A failed alert must never fail the save, so it runs after the response.
   after(() =>
     checkBudgetAlert(user.id, transaction).catch((err) => console.error("Budget alert failed:", err)),
   );
   return Response.json({ transaction }, { status: 201 });
 });
-
-function normalize(row: Record<string, unknown>): Transaction {
-  return { ...(row as Transaction), amount: Number(row.amount) };
-}

@@ -11,7 +11,7 @@ if (!token || !secret) fail("Set TELEGRAM_BOT_TOKEN and TELEGRAM_WEBHOOK_SECRET 
 if (!/^[A-Za-z0-9_-]{16,256}$/.test(secret)) {
   fail("TELEGRAM_WEBHOOK_SECRET must be 16-256 characters: letters, digits, _ and - only.");
 }
-if (!base?.startsWith("https://")) fail("Usage: npm run bot:webhook -- https://your-app.example.com");
+if (!base?.startsWith("https://")) fail("Usage: npm run bot:webhook -- https://tracking-xi-five.vercel.app");
 
 const url = new URL("/api/telegram/webhook", base).href;
 await call("setWebhook", {
@@ -22,6 +22,9 @@ await call("setWebhook", {
 await call("setMyCommands", {
   commands: [
     { command: "spending", description: "List what you've spent" },
+    { command: "income", description: "List what you've earned" },
+    { command: "budget", description: "See what's left to spend" },
+    { command: "balance", description: "See your balance and savings" },
     { command: "app", description: "Open the app" },
     { command: "help", description: "How to add an entry" },
   ],

@@ -1,12 +1,13 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { balanceOf } from "@/lib/balance";
 import { findCategory } from "@/lib/categories";
 import { ApiError, api } from "@/lib/client/api";
 import { MoneyProvider } from "@/lib/client/money";
 import { alertDialog, confirmDialog, haptic, initWebApp, waitForWebApp } from "@/lib/client/telegram";
-import { convert, formatMoney, monthKeyOf, monthRange, shiftMonth, today } from "@/lib/format";
-import { CURRENCIES, type Currency, type Profile, type Rate, type SavingsGoal, type Summary, type Transaction } from "@/lib/types";
+import { formatMoney, monthKeyOf, monthRange, shiftMonth, today } from "@/lib/format";
+import { type Currency, type Profile, type Rate, type SavingsGoal, type Summary, type Transaction } from "@/lib/types";
 import { BudgetForm } from "./BudgetForm";
 import { HistoryTab } from "./HistoryTab";
 import { HomeTab } from "./HomeTab";
@@ -111,11 +112,7 @@ export default function TrackerApp() {
   }
 
   const currency = profile.currency;
-  // Available balance in the display currency, across both currencies.
-  const available = CURRENCIES.reduce((sum, c) => {
-    const t = summary[c];
-    return sum + convert(t.income - t.expense - t.saved, c, currency, rate.khrPerUsd);
-  }, 0);
+  const { available } = balanceOf(summary, currency, rate.khrPerUsd);
 
   function applyAdded(tx: Transaction) {
     const key = monthKeyOf(tx.occurred_on);

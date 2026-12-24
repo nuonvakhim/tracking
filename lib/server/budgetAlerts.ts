@@ -1,8 +1,8 @@
 import { budgetStatus } from "@/lib/budget";
-import { convert, formatMoney, monthKeyOf, monthLabel, monthRange } from "@/lib/format";
+import { formatMoney, monthKeyOf, monthLabel } from "@/lib/format";
 import type { Currency, Transaction } from "@/lib/types";
+import { budgetExpenses } from "./budgetExpenses";
 import { db } from "./db";
-import { getRate } from "./rates";
 import { userTime } from "./reminders";
 import { sendMessage } from "./telegram";
 
@@ -40,28 +40,9 @@ export async function checkBudgetAlert(telegramId: number, tx: Transaction): Pro
   if (profile.budget_amount == null || !profile.budget_alerts) return;
   if (profile.budget_excluded.includes(tx.category)) return;
 
-  const { from, to } = monthRange(month);
-  const [{ data: rows, error: txError }, rate] = await Promise.all([
-    db()
-      .from("transactions")
-      .select("amount, currency, category, occurred_on")
-      .eq("telegram_id", telegramId)
-      .eq("type", "expense")
-      .gte("occurred_on", from)
-      .lte("occurred_on", to),
-    getRate(),
-  ]);
-  if (txError) throw txError;
-
   const currency = profile.budget_currency;
   const budget = Number(profile.budget_amount);
-  const excluded = new Set(profile.budget_excluded);
-  const expenses = (rows ?? [])
-    .filter((r) => !excluded.has(r.category))
-    .map((r) => ({
-      amount: convert(Number(r.amount), r.currency, currency, rate.khrPerUsd),
-      occurred_on: r.occurred_on as string,
-    }));
+  const expenses = await budgetExpenses(telegramId, profile, month);
 
   // The expense may be for an earlier day, so it can't stand in for today
   // unless their timezone puts them in another month.

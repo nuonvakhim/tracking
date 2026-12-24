@@ -1,11 +1,12 @@
 "use client";
 
+import { balanceOf } from "@/lib/balance";
 import { budgetStatus } from "@/lib/budget";
 import { findCategory } from "@/lib/categories";
 import { useMoney } from "@/lib/client/money";
 import { openExternal } from "@/lib/client/telegram";
 import { formatMoney, monthLabel, today } from "@/lib/format";
-import { CURRENCIES, type Budget, type Summary, type Transaction } from "@/lib/types";
+import { type Budget, type Summary, type Transaction } from "@/lib/types";
 import { GroupedTransactions, useTotals } from "./TransactionList";
 import { Card, Meter, SectionTitle } from "./ui";
 
@@ -35,7 +36,7 @@ export function HomeTab({
   onSelect: (tx: Transaction) => void;
 }) {
   const money = useMoney();
-  const { available, saved } = useBalance(summary);
+  const { available, saved } = balanceOf(summary, money.currency, money.rate.khrPerUsd);
   const month = useTotals(monthTx);
   const display = (v: number, opts?: { sign?: boolean }) => formatMoney(v, money.currency, opts);
 
@@ -155,19 +156,6 @@ export function HomeTab({
       <RateNote />
     </div>
   );
-}
-
-/** All-time balance in the display currency: income − expenses − money in savings. */
-function useBalance(summary: Summary) {
-  const money = useMoney();
-  let available = 0;
-  let saved = 0;
-  for (const c of CURRENCIES) {
-    const t = summary[c];
-    available += money.toDisplay(t.income - t.expense - t.saved, c);
-    saved += money.toDisplay(t.saved, c);
-  }
-  return { available, saved };
 }
 
 function RateNote() {

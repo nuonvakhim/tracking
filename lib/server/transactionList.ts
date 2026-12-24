@@ -9,7 +9,7 @@ import {
   shiftMonth,
   shortDay,
 } from "@/lib/format";
-import type { Currency, Transaction } from "@/lib/types";
+import type { Currency, Transaction, TxType } from "@/lib/types";
 import { db } from "./db";
 import { getRate } from "./rates";
 import type { InlineKeyboard } from "./telegram";
@@ -21,31 +21,43 @@ const PERIODS = [
   { id: "month", label: "This month" },
   { id: "last-month", label: "Last month" },
 ] as const;
-export type SpendingPeriod = (typeof PERIODS)[number]["id"];
+export type ListPeriod = (typeof PERIODS)[number]["id"];
+
+/** `action` starts the period buttons' data. */
+const LISTS: Record<TxType, { action: string; icon: string; empty: string; one: string; many: string }> = {
+  expense: { action: "spend", icon: "💸", empty: "No expenses recorded.", one: "expense", many: "expenses" },
+  income: { action: "income", icon: "💵", empty: "No income recorded.", one: "entry", many: "entries" },
+};
 
 /** Telegram allows 4096 characters; this leaves room for the "and more" line. */
 const MAX_LENGTH = 4000;
 
-export function isSpendingPeriod(value: string): value is SpendingPeriod {
-  return PERIODS.some((p) => p.id === value);
+/** Reads "<action>:<period>" button data, or null if it isn't from a list. */
+export function parseListButton(data: string): { type: TxType; period: ListPeriod } | null {
+  const [action, id] = data.split(":");
+  const type = (["expense", "income"] as const).find((t) => LISTS[t].action === action);
+  const period = PERIODS.find((p) => p.id === id)?.id;
+  return type && period ? { type, period } : null;
 }
 
 /**
- * Lists the user's expenses in `period`, newest first, with totals in their
- * display currency. Button data is "spend:<period>". `today` is their local date.
+ * Lists the user's expenses or income in `period`, newest first, with totals in
+ * their display currency. `today` is their local date.
  */
-export async function spendingMessage(
+export async function transactionListMessage(
   telegramId: number,
   currency: Currency,
-  period: SpendingPeriod,
+  type: TxType,
+  period: ListPeriod,
   today: string,
 ): Promise<{ text: string; buttons: InlineKeyboard }> {
+  const list = LISTS[type];
   const { from, to, title } = periodRange(period, today);
   const { data, error } = await db()
     .from("transactions")
     .select(TRANSACTION_COLUMNS)
     .eq("telegram_id", telegramId)
-    .eq("type", "expense")
+    .eq("type", type)
     .gte("occurred_on", from)
     .lte("occurred_on", to)
     .order("occurred_on", { ascending: false })
@@ -53,47 +65,47 @@ export async function spendingMessage(
     .limit(1000);
   if (error) throw error;
 
-  const expenses = (data ?? []).map(toTransaction);
-  const buttons = periodButtons(period);
-  if (!expenses.length) return { text: `💸 ${title}\n\nNo expenses recorded.`, buttons };
+  const entries = (data ?? []).map(toTransaction);
+  const buttons = periodButtons(list.action, period);
+  if (!entries.length) return { text: `${list.icon} ${title}\n\n${list.empty}`, buttons };
 
-  // The rate is only needed when something was paid in the other currency.
-  const khrPerUsd = expenses.some((tx) => tx.currency !== currency) ? (await getRate()).khrPerUsd : 1;
+  // The rate is only needed when an entry is in the other currency.
+  const khrPerUsd = entries.some((tx) => tx.currency !== currency) ? (await getRate()).khrPerUsd : 1;
   const total = (txs: Transaction[]) => {
     const sum = txs.reduce((s, tx) => s + convert(tx.amount, tx.currency, currency, khrPerUsd), 0);
     const isConverted = txs.some((tx) => tx.currency !== currency);
     return { sum, text: `${isConverted ? "≈ " : ""}${formatMoney(sum, currency)}` };
   };
 
-  const count = `${expenses.length} ${expenses.length === 1 ? "expense" : "expenses"}`;
-  let text = `💸 ${title}\nTotal: ${total(expenses).text} (${count})`;
+  const count = `${entries.length} ${entries.length === 1 ? list.one : list.many}`;
+  let text = `${list.icon} ${title}\nTotal: ${total(entries).text} (${count})`;
 
   if (from !== to) {
-    const categories = [...groupBy(expenses, (tx) => tx.category)]
-      .map(([id, txs]) => ({ ...findCategory("expense", id), total: total(txs) }))
+    const categories = [...groupBy(entries, (tx) => tx.category)]
+      .map(([id, txs]) => ({ ...findCategory(type, id), total: total(txs) }))
       .sort((a, b) => b.total.sum - a.total.sum);
     text += `\n\n${categories.map((c) => `${c.emoji} ${c.label}: ${c.total.text}`).join("\n")}`;
   }
 
   let listed = 0;
-  list: for (const [day, txs] of groupBy(expenses, (tx) => tx.occurred_on)) {
+  days: for (const [day, txs] of groupBy(entries, (tx) => tx.occurred_on)) {
     let heading = from === to ? "\n" : `\n\n📅 ${shortDay(day)}: ${total(txs).text}`;
     for (const tx of txs) {
       const line = `${heading}\n• ${describe(tx)}`;
-      if (text.length + line.length > MAX_LENGTH) break list;
+      if (text.length + line.length > MAX_LENGTH) break days;
       text += line;
       heading = "";
       listed++;
     }
   }
-  if (listed < expenses.length) {
-    text += `\n\n…and ${expenses.length - listed} more. Send /app to see them all.`;
+  if (listed < entries.length) {
+    text += `\n\n…and ${entries.length - listed} more. Send /app to see them all.`;
   }
   return { text, buttons };
 }
 
 function periodRange(
-  period: SpendingPeriod,
+  period: ListPeriod,
   today: string,
 ): { from: string; to: string; title: string } {
   switch (period) {
@@ -111,16 +123,16 @@ function periodRange(
   }
 }
 
-function periodButtons(current: SpendingPeriod): InlineKeyboard {
+function periodButtons(action: string, current: ListPeriod): InlineKeyboard {
   const buttons = PERIODS.map(({ id, label }) => ({
     text: id === current ? `✓ ${label}` : label,
-    callback_data: `spend:${id}`,
+    callback_data: `${action}:${id}`,
   }));
   return [buttons.slice(0, 2), buttons.slice(2)];
 }
 
 function describe(tx: Transaction): string {
-  const { emoji, label } = findCategory("expense", tx.category);
+  const { emoji, label } = findCategory(tx.type, tx.category);
   return `${formatMoney(tx.amount, tx.currency)} · ${emoji} ${label}${tx.note ? ` · ${tx.note}` : ""}`;
 }
 

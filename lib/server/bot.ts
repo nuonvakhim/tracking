@@ -6,8 +6,8 @@ import { parseQuickEntry, type QuickEntryError } from "@/lib/quickEntry";
 import type { Currency, Transaction, TxType } from "@/lib/types";
 import { checkBudgetAlert } from "./budgetAlerts";
 import { db } from "./db";
+import { balanceText, budgetText, type BudgetColumns } from "./overview";
 import { missedDays, missedDaysMessage, userTime } from "./reminders";
-import { isSpendingPeriod, spendingMessage, type SpendingPeriod } from "./spending";
 import {
   answerCallbackQuery,
   editMessage,
@@ -15,6 +15,7 @@ import {
   type InlineKeyboard,
   type TelegramUser,
 } from "./telegram";
+import { parseListButton, transactionListMessage, type ListPeriod } from "./transactionList";
 import { toTransaction, TRANSACTION_COLUMNS } from "./transactions";
 
 /** The parts of a Telegram Update the bot uses. */
@@ -38,6 +39,7 @@ export type TelegramUpdate = {
 
 type Message = NonNullable<TelegramUpdate["message"]>;
 type CallbackQuery = NonNullable<TelegramUpdate["callback_query"]>;
+type Reply = { text: string; buttons?: InlineKeyboard };
 
 const UNIQUE_VIOLATION = "23505";
 
@@ -56,7 +58,11 @@ const HELP = [
   "• 20k means 20,000.",
   "• Add yesterday or a date (day/month) for another day.",
   "",
-  "Send /spending to see what you've spent, or /app to open the app.",
+  "/spending: what you've spent",
+  "/income: what you've earned",
+  "/budget: what's left to spend",
+  "/balance: your balance and savings",
+  "/app: open the app",
 ].join("\n");
 
 const PARSE_ERRORS: Record<QuickEntryError, string> = {
@@ -92,13 +98,14 @@ async function handleMessage(message: Message, user: TelegramUser, appUrl: strin
   if (!text || text.startsWith("/")) {
     // Commands can carry the bot's name ("/app@my_bot") or arguments.
     const command = text?.split(/[\s@]/)[0].toLowerCase();
-    if (command === "/spending") {
-      await sendSpending(message.chat.id, user);
-      return;
+    let reply: Reply;
+    try {
+      reply = await commandReply(command, user, appUrl);
+    } catch (err) {
+      console.error(`Bot command ${command} failed:`, err);
+      reply = { text: "Something went wrong and I couldn't load that. Please try again." };
     }
-    await sendMessage(message.chat.id, command === "/app" ? "Tap the button to open your tracker." : HELP, [
-      [{ text: "📱 Open app", web_app: { url: appUrl } }],
-    ]);
+    await sendMessage(message.chat.id, reply.text, reply.buttons);
     return;
   }
 
@@ -144,27 +151,47 @@ async function handleMessage(message: Message, user: TelegramUser, appUrl: strin
   );
 }
 
-async function sendSpending(chatId: number, user: TelegramUser): Promise<void> {
-  let reply: Awaited<ReturnType<typeof spendingFor>>;
-  try {
-    reply = await spendingFor(user, "today");
-  } catch (err) {
-    console.error("Bot spending list failed:", err);
-    await sendMessage(chatId, "Something went wrong and I couldn't load your spending. Please try again.");
-    return;
+/** Anything that isn't a known command, such as /start or a photo, gets the help text. */
+async function commandReply(
+  command: string | undefined,
+  user: TelegramUser,
+  appUrl: string,
+): Promise<Reply> {
+  const openApp: InlineKeyboard = [[{ text: "📱 Open app", web_app: { url: appUrl } }]];
+  switch (command) {
+    case "/spending":
+      return listFor(user, "expense", "today");
+    case "/income":
+      // Most people are paid once or twice a month, so today would usually be empty.
+      return listFor(user, "income", "month");
+    case "/balance": {
+      const { currency } = await ensureProfile(user);
+      return { text: await balanceText(user.id, currency) };
+    }
+    case "/budget": {
+      const profile = await ensureProfile(user);
+      const text = await budgetText(user.id, profile, userTime(profile.timezone, new Date()).date);
+      return text
+        ? { text }
+        : { text: "You don't have a budget yet. Set one up on the app's Home tab.", buttons: openApp };
+    }
+    case "/app":
+      return { text: "Tap the button to open your tracker.", buttons: openApp };
+    default:
+      return { text: HELP, buttons: openApp };
   }
-  await sendMessage(chatId, reply.text, reply.buttons);
 }
 
-async function spendingFor(user: TelegramUser, period: SpendingPeriod) {
+async function listFor(user: TelegramUser, type: TxType, period: ListPeriod): Promise<Reply> {
   const profile = await ensureProfile(user);
   const today = userTime(profile.timezone, new Date()).date;
-  return spendingMessage(user.id, profile.currency, period, today);
+  return transactionListMessage(user.id, profile.currency, type, period, today);
 }
 
 /**
  * Button data is "<action>:<transaction id>[:<category>]", "none:<from>:<to>"
- * on a reminder, or "spend:<period>" on a spending list. Telegram allows 64 bytes.
+ * on a reminder, or "spend:<period>" or "income:<period>" on a list. Telegram
+ * allows 64 bytes.
  */
 async function handleButton(
   query: CallbackQuery,
@@ -185,9 +212,9 @@ async function handleButton(
     await edit(reply.text, reply.buttons);
     return;
   }
-  if (action === "spend") {
-    if (!isSpendingPeriod(id)) return;
-    const reply = await spendingFor(query.from, id);
+  const list = parseListButton(query.data ?? "");
+  if (list) {
+    const reply = await listFor(query.from, list.type, list.period);
     await edit(reply.text, reply.buttons);
     return;
   }
@@ -239,7 +266,7 @@ async function markNoSpending(
   sentAt: Date,
   from: string,
   to: string,
-): Promise<{ text: string; buttons?: InlineKeyboard }> {
+): Promise<Reply> {
   const { data: profile, error } = await db()
     .from("profiles")
     .select("telegram_id, timezone, created_at")
@@ -267,10 +294,10 @@ async function markNoSpending(
   return missedDaysMessage(left, isCurrent ? today : "");
 }
 
+type BotProfile = BudgetColumns & { currency: Currency; timezone: string | null };
+
 /** Creates the profile if the user has never opened the app. */
-async function ensureProfile(
-  user: TelegramUser,
-): Promise<{ currency: Currency; timezone: string | null }> {
+async function ensureProfile(user: TelegramUser): Promise<BotProfile> {
   const { data, error } = await db()
     .from("profiles")
     .upsert(
@@ -281,8 +308,8 @@ async function ensureProfile(
       },
       { onConflict: "telegram_id" },
     )
-    .select("currency, timezone")
-    .single<{ currency: Currency; timezone: string | null }>();
+    .select("currency, timezone, budget_amount, budget_currency, budget_excluded")
+    .single<BotProfile>();
   if (error) throw error;
   return data;
 }

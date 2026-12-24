@@ -2,8 +2,9 @@ import { categoryIds } from "@/lib/categories";
 import { HttpError, withUser } from "@/lib/server/auth";
 import { db } from "@/lib/server/db";
 import { getRate } from "@/lib/server/rates";
+import { getSummary } from "@/lib/server/summary";
 import { amount, oneOf, readJson, timezone } from "@/lib/server/validate";
-import { CURRENCIES, type Currency, type Profile, type Summary } from "@/lib/types";
+import { CURRENCIES, type Currency, type Profile } from "@/lib/types";
 
 const PROFILE_COLUMNS =
   "telegram_id, first_name, currency, reminders, budget_amount, budget_currency, budget_excluded, budget_alerts";
@@ -103,31 +104,4 @@ function toProfile(row: unknown): Profile {
             alerts: budget_alerts,
           },
   };
-}
-
-type SummaryRow = {
-  currency: string;
-  total_income: number | string;
-  total_expense: number | string;
-  total_saved: number | string;
-};
-
-async function getSummary(telegramId: number): Promise<Summary> {
-  const { data, error } = await db().rpc("user_summary", { p_telegram_id: telegramId });
-  if (error) throw error;
-
-  const summary: Summary = {
-    USD: { income: 0, expense: 0, saved: 0 },
-    KHR: { income: 0, expense: 0, saved: 0 },
-  };
-  for (const row of (data ?? []) as SummaryRow[]) {
-    const currency = row.currency as keyof Summary;
-    if (!summary[currency]) continue;
-    summary[currency] = {
-      income: Number(row.total_income),
-      expense: Number(row.total_expense),
-      saved: Number(row.total_saved),
-    };
-  }
-  return summary;
 }

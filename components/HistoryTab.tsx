@@ -87,7 +87,7 @@ export function HistoryTab({
       ) : (
         <>
           <GroupedTransactions transactions={transactions} onSelect={onSelect} />
-          <p className="text-center text-[12px] text-hint">Tap a transaction to delete it.</p>
+          <p className="text-center text-[12px] text-hint">Tap a transaction to edit or delete it.</p>
         </>
       )}
     </div>

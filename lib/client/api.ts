@@ -31,6 +31,15 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   return body as T;
 }
 
+export type TransactionInput = {
+  type: TxType;
+  amount: number;
+  currency: Currency;
+  category: string;
+  note: string;
+  occurred_on: string;
+};
+
 export const api = {
   me: () => request<{ profile: Profile; summary: Summary; rate: Rate }>("/api/me"),
 
@@ -49,16 +58,15 @@ export const api = {
       `/api/transactions?${new URLSearchParams({ from, to })}`,
     ),
 
-  addTransaction: (input: {
-    type: TxType;
-    amount: number;
-    currency: Currency;
-    category: string;
-    note: string;
-    occurred_on: string;
-  }) =>
+  addTransaction: (input: TransactionInput) =>
     request<{ transaction: Transaction }>("/api/transactions", {
       method: "POST",
+      body: JSON.stringify(input),
+    }),
+
+  updateTransaction: (id: string, input: TransactionInput) =>
+    request<{ transaction: Transaction }>(`/api/transactions/${id}`, {
+      method: "PUT",
       body: JSON.stringify(input),
     }),
 

@@ -6,7 +6,7 @@ import { ApiError, api } from "@/lib/client/api";
 import { MoneyProvider } from "@/lib/client/money";
 import { alertDialog, confirmDialog, haptic, initWebApp, waitForWebApp } from "@/lib/client/telegram";
 import { convert, formatMoney, monthKeyOf, monthRange, shiftMonth, today } from "@/lib/format";
-import { CURRENCIES, type Currency, type Profile, type Rate, type SavingsGoal, type Summary, type Transaction, type TxType } from "@/lib/types";
+import { CURRENCIES, type Currency, type Profile, type Rate, type SavingsGoal, type Summary, type Transaction } from "@/lib/types";
 import { BudgetForm } from "./BudgetForm";
 import { HistoryTab } from "./HistoryTab";
 import { HomeTab } from "./HomeTab";
@@ -17,7 +17,7 @@ import { PrimaryButton, Sheet } from "./ui";
 
 type Tab = "home" | "history" | "savings";
 type SheetState =
-  | { kind: "transaction"; type: TxType }
+  | { kind: "transaction"; tx?: Transaction }
   | { kind: "goal" }
   | { kind: "budget" }
   | { kind: "entry"; goal: SavingsGoal; mode: "deposit" | "withdraw" };
@@ -117,11 +117,21 @@ export default function TrackerApp() {
     return sum + convert(t.income - t.expense - t.saved, c, currency, rate.khrPerUsd);
   }, 0);
 
-  function addTransaction(tx: Transaction) {
+  function applyAdded(tx: Transaction) {
     const key = monthKeyOf(tx.occurred_on);
     setMonths((m) => (m[key] ? { ...m, [key]: [...m[key], tx].sort(byNewest) } : m));
     setSummary((s) => s && adjust(s, tx, 1));
-    setSheet(null);
+  }
+
+  function applyRemoved(tx: Transaction) {
+    const key = monthKeyOf(tx.occurred_on);
+    setMonths((m) => (m[key] ? { ...m, [key]: m[key].filter((t) => t.id !== tx.id) } : m));
+    setSummary((s) => s && adjust(s, tx, -1));
+  }
+
+  function editTransaction(tx: Transaction) {
+    haptic.tap();
+    setSheet({ kind: "transaction", tx });
   }
 
   async function deleteTransaction(tx: Transaction) {
@@ -132,9 +142,8 @@ export default function TrackerApp() {
     if (!ok) return;
     try {
       await api.deleteTransaction(tx.id);
-      const key = monthKeyOf(tx.occurred_on);
-      setMonths((m) => (m[key] ? { ...m, [key]: m[key].filter((t) => t.id !== tx.id) } : m));
-      setSummary((s) => s && adjust(s, tx, -1));
+      applyRemoved(tx);
+      setSheet(null);
       haptic.success();
     } catch (err) {
       haptic.error();
@@ -224,7 +233,7 @@ export default function TrackerApp() {
               setHistoryMonth(currentMonth);
               setTab("history");
             }}
-            onSelect={deleteTransaction}
+            onSelect={editTransaction}
           />
         )}
         {tab === "history" && (
@@ -238,7 +247,7 @@ export default function TrackerApp() {
               setMonthErrors((e) => ({ ...e, [historyMonth]: "" }));
               void loadMonth(historyMonth);
             }}
-            onSelect={deleteTransaction}
+            onSelect={editTransaction}
           />
         )}
         {tab === "savings" && (
@@ -256,7 +265,7 @@ export default function TrackerApp() {
             aria-label="Add transaction"
             onClick={() => {
               haptic.tap();
-              setSheet({ kind: "transaction", type: "expense" });
+              setSheet({ kind: "transaction" });
             }}
             className="fixed bottom-24 left-1/2 z-40 grid size-14 -translate-x-1/2 place-items-center rounded-full bg-button text-3xl leading-none text-button-fg shadow-lg"
           >
@@ -295,8 +304,17 @@ export default function TrackerApp() {
         </nav>
 
         {sheet?.kind === "transaction" && (
-          <Sheet title="New transaction" onClose={() => setSheet(null)}>
-            <TransactionForm initialType={sheet.type} onSaved={addTransaction} />
+          <Sheet title={sheet.tx ? "Edit transaction" : "New transaction"} onClose={() => setSheet(null)}>
+            <TransactionForm
+              tx={sheet.tx}
+              onSaved={(saved) => {
+                // An edit can change the month, type and currency, so swap the whole entry.
+                if (sheet.tx) applyRemoved(sheet.tx);
+                applyAdded(saved);
+                setSheet(null);
+              }}
+              onDelete={sheet.tx && (() => deleteTransaction(sheet.tx!))}
+            />
           </Sheet>
         )}
         {sheet?.kind === "budget" && (

@@ -1,13 +1,9 @@
 import { after } from "next/server";
-import { categoryIds } from "@/lib/categories";
 import { HttpError, withUser } from "@/lib/server/auth";
 import { checkBudgetAlert } from "@/lib/server/budgetAlerts";
 import { db } from "@/lib/server/db";
-import { toTransaction, TRANSACTION_COLUMNS } from "@/lib/server/transactions";
-import { amount, date, oneOf, readJson, text } from "@/lib/server/validate";
-import { CURRENCIES, type TxType } from "@/lib/types";
-
-const TYPES: readonly TxType[] = ["income", "expense"];
+import { toTransaction, TRANSACTION_COLUMNS, transactionInput } from "@/lib/server/transactions";
+import { date, readJson } from "@/lib/server/validate";
 
 // GET /api/transactions?from=YYYY-MM-DD&to=YYYY-MM-DD  (inclusive range)
 export const GET = withUser(async (request, user) => {
@@ -31,20 +27,11 @@ export const GET = withUser(async (request, user) => {
 });
 
 export const POST = withUser(async (request, user) => {
-  const body = await readJson(request);
-  const type = oneOf(body.type, TYPES);
+  const input = transactionInput(await readJson(request));
 
   const { data, error } = await db()
     .from("transactions")
-    .insert({
-      telegram_id: user.id,
-      type,
-      amount: amount(body.amount),
-      currency: oneOf(body.currency, CURRENCIES),
-      category: oneOf(body.category, categoryIds(type)),
-      note: text(body.note, { max: 200 }),
-      occurred_on: date(body.occurred_on),
-    })
+    .insert({ ...input, telegram_id: user.id })
     .select(TRANSACTION_COLUMNS)
     .single();
   if (error) throw error;

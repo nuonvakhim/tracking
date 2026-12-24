@@ -9,20 +9,24 @@ import { today } from "@/lib/format";
 import type { Currency, Transaction, TxType } from "@/lib/types";
 import { AmountInput, ErrorText, Field, PrimaryButton, Segmented, inputClass, parseAmount } from "./ui";
 
+/** Adds a transaction, or edits `tx` when given. */
 export function TransactionForm({
-  initialType,
+  tx,
   onSaved,
+  onDelete,
 }: {
-  initialType: TxType;
+  tx?: Transaction;
   onSaved: (tx: Transaction) => void;
+  /** Asks for confirmation and deletes `tx`; settles when that is done or cancelled. */
+  onDelete?: () => Promise<void>;
 }) {
   const money = useMoney();
-  const [type, setType] = useState<TxType>(initialType);
-  const [amount, setAmount] = useState("");
-  const [currency, setCurrency] = useState<Currency>(money.currency);
-  const [category, setCategory] = useState(CATEGORIES[initialType][0].id);
-  const [note, setNote] = useState("");
-  const [date, setDate] = useState(today);
+  const [type, setType] = useState<TxType>(tx?.type ?? "expense");
+  const [amount, setAmount] = useState(tx ? String(tx.amount) : "");
+  const [currency, setCurrency] = useState<Currency>(tx?.currency ?? money.currency);
+  const [category, setCategory] = useState(tx?.category ?? CATEGORIES[type][0].id);
+  const [note, setNote] = useState(tx?.note ?? "");
+  const [date, setDate] = useState(() => tx?.occurred_on ?? today());
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
@@ -30,8 +34,9 @@ export function TransactionForm({
   const valid = Number.isFinite(value) && value > 0;
 
   function switchType(next: TxType) {
+    if (next === type) return;
     setType(next);
-    setCategory(CATEGORIES[next][0].id);
+    setCategory(next === tx?.type ? tx.category : CATEGORIES[next][0].id);
   }
 
   async function submit(e: FormEvent) {
@@ -40,14 +45,8 @@ export function TransactionForm({
     setBusy(true);
     setError("");
     try {
-      const { transaction } = await api.addTransaction({
-        type,
-        amount: value,
-        currency,
-        category,
-        note,
-        occurred_on: date,
-      });
+      const input = { type, amount: value, currency, category, note, occurred_on: date };
+      const { transaction } = await (tx ? api.updateTransaction(tx.id, input) : api.addTransaction(input));
       haptic.success();
       onSaved(transaction);
     } catch (err) {
@@ -55,6 +54,13 @@ export function TransactionForm({
       setError((err as Error).message);
       setBusy(false);
     }
+  }
+
+  async function remove() {
+    if (!onDelete || busy) return;
+    setBusy(true);
+    await onDelete();
+    setBusy(false);
   }
 
   return (
@@ -73,6 +79,7 @@ export function TransactionForm({
         onChange={setAmount}
         currency={currency}
         onCurrencyChange={setCurrency}
+        autoFocus={!tx}
       />
 
       <div>
@@ -123,8 +130,18 @@ export function TransactionForm({
 
       <ErrorText>{error}</ErrorText>
       <PrimaryButton type="submit" disabled={!valid || busy}>
-        {busy ? "Saving…" : `Save ${type}`}
+        {busy ? "Saving…" : tx ? "Save changes" : `Save ${type}`}
       </PrimaryButton>
+      {onDelete && (
+        <button
+          type="button"
+          disabled={busy}
+          onClick={() => void remove()}
+          className="w-full py-2 text-[15px] text-danger disabled:opacity-50"
+        >
+          Delete transaction
+        </button>
+      )}
     </form>
   );
 }

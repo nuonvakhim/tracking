@@ -7,6 +7,7 @@ import type { Currency, Transaction, TxType } from "@/lib/types";
 import { checkBudgetAlert } from "./budgetAlerts";
 import { db } from "./db";
 import { missedDays, missedDaysMessage, userTime } from "./reminders";
+import { isSpendingPeriod, spendingMessage, type SpendingPeriod } from "./spending";
 import {
   answerCallbackQuery,
   editMessage,
@@ -55,7 +56,7 @@ const HELP = [
   "• 20k means 20,000.",
   "• Add yesterday or a date (day/month) for another day.",
   "",
-  "Send /app to open the app.",
+  "Send /spending to see what you've spent, or /app to open the app.",
 ].join("\n");
 
 const PARSE_ERRORS: Record<QuickEntryError, string> = {
@@ -90,8 +91,12 @@ async function handleMessage(message: Message, user: TelegramUser, appUrl: strin
   const text = message.text?.trim();
   if (!text || text.startsWith("/")) {
     // Commands can carry the bot's name ("/app@my_bot") or arguments.
-    const isApp = text?.split(/[\s@]/)[0].toLowerCase() === "/app";
-    await sendMessage(message.chat.id, isApp ? "Tap the button to open your tracker." : HELP, [
+    const command = text?.split(/[\s@]/)[0].toLowerCase();
+    if (command === "/spending") {
+      await sendSpending(message.chat.id, user);
+      return;
+    }
+    await sendMessage(message.chat.id, command === "/app" ? "Tap the button to open your tracker." : HELP, [
       [{ text: "📱 Open app", web_app: { url: appUrl } }],
     ]);
     return;
@@ -139,9 +144,27 @@ async function handleMessage(message: Message, user: TelegramUser, appUrl: strin
   );
 }
 
+async function sendSpending(chatId: number, user: TelegramUser): Promise<void> {
+  let reply: Awaited<ReturnType<typeof spendingFor>>;
+  try {
+    reply = await spendingFor(user, "today");
+  } catch (err) {
+    console.error("Bot spending list failed:", err);
+    await sendMessage(chatId, "Something went wrong and I couldn't load your spending. Please try again.");
+    return;
+  }
+  await sendMessage(chatId, reply.text, reply.buttons);
+}
+
+async function spendingFor(user: TelegramUser, period: SpendingPeriod) {
+  const profile = await ensureProfile(user);
+  const today = userTime(profile.timezone, new Date()).date;
+  return spendingMessage(user.id, profile.currency, period, today);
+}
+
 /**
- * Button data is "<action>:<transaction id>[:<category>]", or "none:<from>:<to>"
- * on a reminder. Telegram allows 64 bytes.
+ * Button data is "<action>:<transaction id>[:<category>]", "none:<from>:<to>"
+ * on a reminder, or "spend:<period>" on a spending list. Telegram allows 64 bytes.
  */
 async function handleButton(
   query: CallbackQuery,
@@ -159,6 +182,12 @@ async function handleButton(
   if (action === "none") {
     const sentAt = message.date ? new Date(message.date * 1000) : new Date();
     const reply = await markNoSpending(query.from.id, sentAt, id, category);
+    await edit(reply.text, reply.buttons);
+    return;
+  }
+  if (action === "spend") {
+    if (!isSpendingPeriod(id)) return;
+    const reply = await spendingFor(query.from, id);
     await edit(reply.text, reply.buttons);
     return;
   }

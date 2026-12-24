@@ -21,6 +21,7 @@ await call("setWebhook", {
 });
 await call("setMyCommands", {
   commands: [
+    { command: "spending", description: "List what you've spent" },
     { command: "app", description: "Open the app" },
     { command: "help", description: "How to add an entry" },
   ],

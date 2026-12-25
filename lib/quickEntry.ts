@@ -5,7 +5,7 @@ import type { Currency, TxType } from "./types";
 export type QuickEntry = {
   type: TxType;
   amount: number;
-  /** null when the message doesn't say; use the user's display currency. */
+  /** null when the message doesn't say and it could be either; use the user's display currency. */
   currency: Currency | null;
   /** null when no word matches a category. */
   category: string | null;
@@ -17,6 +17,9 @@ export type QuickEntry = {
 export type QuickEntryError = "no-amount" | "many-amounts" | "bad-amount" | "long-note" | "bad-date";
 
 const MAX_NOTE = 200;
+
+/** Nothing costs less than this in riel, so a smaller amount must be dollars. */
+const MIN_RIEL = 100;
 
 /** A date without a year must be this recent; anything older needs the year. */
 const MAX_DAYS_WITHOUT_YEAR = 31;
@@ -106,13 +109,16 @@ export function parseQuickEntry(
   return {
     type,
     amount,
-    currency: unit ? (/^(\$|usd|dollar)/i.test(unit) ? "USD" : "KHR") : null,
+    currency: unit ? (/^(\$|usd|dollar)/i.test(unit) ? "USD" : "KHR") : isDollars(amount) ? "USD" : null,
     category,
     // "5 coffee" needs no note repeating its category.
     note: note && note.toLowerCase() !== category ? note : null,
     occurred_on: found[0] ?? today,
   };
 }
+
+/** Whether an amount typed without a currency can only be dollars: riel has no cents. */
+const isDollars = (amount: number) => amount < MIN_RIEL || !Number.isInteger(amount);
 
 /** Lower case, without punctuation or digits around it. */
 const plainWord = (word: string) =>

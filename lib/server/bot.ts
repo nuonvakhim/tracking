@@ -54,7 +54,7 @@ const HELP = [
   "5 coffee 21/12",
   "",
   "• Start the amount with + for income.",
-  "• Add $ or r (៛) to choose the currency. Otherwise I use the one selected in the app.",
+  "• Add $ or r (៛) to choose the currency. Without one, amounts under 100 or with cents are dollars, and the rest use the currency selected in the app.",
   "• 20k means 20,000.",
   "• Add yesterday or a date (day/month) for another day.",
   "",
